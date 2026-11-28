@@ -30,5 +30,6 @@ You can turn off the whole box, or any line in it, in the plugin settings. To re
 - Outline width, fill opacity, label size and how far away obstacles are outlined
 - Show the fake stepping stones faintly instead of hiding them
 - Loot chest before final jump: until the chest is looted, a left click on the last obstacle no longer jumps and it is not outlined. Jump stays in the right-click menu. On by default so you don't forget the chest
+- Warn when no lockpick: a red "No lockpick" on the first obstacle and in the info box when you have none for the chest. On by default
 - Info box, with a switch for every line
 - A colour for each kind of outline

@@ -139,6 +139,12 @@ public interface RaeunConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "warnNoLockpick", name = "Warn when no lockpick", description = "Warn in the info box and on the first obstacle when you have no lockpick for the chest (needs 65 Thieving)", position = 11)
+	default boolean warnNoLockpick()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = "showPanel", name = "Show info box", description = "Turn the whole info box on or off", section = infoBox, position = 0)
 	default boolean showPanel()
 	{

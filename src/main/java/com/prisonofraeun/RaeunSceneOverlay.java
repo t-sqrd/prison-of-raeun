@@ -10,9 +10,9 @@ import java.awt.Shape;
 import java.util.Map;
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.Perspective;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
-import net.runelite.api.Skill;
 import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.ui.overlay.Overlay;
@@ -24,6 +24,8 @@ class RaeunSceneOverlay extends Overlay
 {
 	private static final Color FAKE_STONE = new Color(170, 170, 170, 110);
 	private static final int CHEST_REACH = 60;
+	// How far past the edge of the view an obstacle's centre may sit and still be drawn.
+	private static final int OFFSCREEN_MARGIN = 250;
 
 	private final Client client;
 	private final RaeunPlugin plugin;
@@ -48,8 +50,7 @@ class RaeunSceneOverlay extends Overlay
 			return null;
 		}
 		boolean obstacles = config.highlightObstacles();
-		boolean chestWanted = config.highlightChest() && !plugin.chestLooted && plugin.lapStartTick >= 0
-			&& client.getRealSkillLevel(Skill.THIEVING) >= RaeunPlugin.CHEST_THIEVING;
+		boolean chestWanted = config.highlightChest() && !plugin.chestLooted && plugin.lapStartTick >= 0 && plugin.chestLootable();
 		if (!obstacles && !chestWanted)
 		{
 			return null;
@@ -67,6 +68,11 @@ class RaeunSceneOverlay extends Overlay
 		RaeunConfig.Highlight mode = config.highlight();
 		// While the final jump is held back for the chest, an outline on it would only mislead.
 		boolean jumpHeldBack = plugin.hideFinalJump();
+		boolean noLockpick = plugin.lapStartTick < 0 && plugin.lockpickMissing();
+		int left = client.getViewportXOffset() - OFFSCREEN_MARGIN;
+		int top = client.getViewportYOffset() - OFFSCREEN_MARGIN;
+		int right = client.getViewportXOffset() + client.getViewportWidth() + OFFSCREEN_MARGIN;
+		int bottom = client.getViewportYOffset() + client.getViewportHeight() + OFFSCREEN_MARGIN;
 		g.setFont(config.labelSize().font());
 
 		for (Map.Entry<TileObject, RaeunPlugin.Tracked> en : plugin.objects.entrySet())
@@ -87,8 +93,16 @@ class RaeunSceneOverlay extends Overlay
 				continue;
 			}
 
+			// Working out a clickbox is the costly part, so skip anything behind the camera or well out of view.
+			Point centre = Perspective.localToCanvas(client, o.getLocalLocation(), o.getPlane());
+			if (centre == null || centre.getX() < left || centre.getX() > right || centre.getY() < top || centre.getY() > bottom)
+			{
+				continue;
+			}
+
 			Color color;
 			String label = null;
+			Color labelColor = null;
 			boolean faint = false;
 			BasicStroke stroke = THIN;
 			switch (t.kind)
@@ -129,7 +143,12 @@ class RaeunSceneOverlay extends Overlay
 					break;
 				default:
 					color = config.obstacleColor();
-					if (o.getId() == RaeunPlugin.START && plugin.lapStartTick < 0)
+					if (o.getId() == RaeunPlugin.START && noLockpick)
+					{
+						label = "No lockpick";
+						labelColor = RaeunPlugin.WARN;
+					}
+					else if (o.getId() == RaeunPlugin.START && plugin.lapStartTick < 0)
 					{
 						label = "Start";
 					}
@@ -157,7 +176,8 @@ class RaeunSceneOverlay extends Overlay
 			g.draw(box);
 
 			boolean labelWanted = t.kind == RaeunPlugin.Kind.CHARGED ? config.showClickCounts() : config.showLabels();
-			if (label != null && labelWanted)
+			// The lockpick warning has its own switch, so it shows even with labels off.
+			if (label != null && (labelWanted || labelColor != null))
 			{
 				if (t.kind == RaeunPlugin.Kind.CHARGED)
 				{
@@ -172,7 +192,7 @@ class RaeunSceneOverlay extends Overlay
 				if (p != null)
 				{
 					// Chest text sits on its own filled box, so white reads better than pink on pink.
-					OverlayUtil.renderTextLocation(g, p, label, chest ? Color.WHITE : color);
+					OverlayUtil.renderTextLocation(g, p, label, chest ? Color.WHITE : labelColor != null ? labelColor : color);
 				}
 			}
 		}

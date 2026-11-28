@@ -1,6 +1,7 @@
 package com.prisonofraeun;
 
 import com.google.inject.Provides;
+import java.awt.Color;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -85,6 +86,8 @@ public class RaeunPlugin extends Plugin
 	};
 
 	private static final int SUNKEN_TREASURE = 35033;
+	private static final int LOCKPICK = 1523;
+	static final Color WARN = new Color(0xFF, 0x4D, 0x4D);
 	private static final int INVENTORY = 93;
 	private static final int LAP_FINISH_XP = 900;
 	private static final int WHOLE_LAP_XP = 1500;
@@ -136,6 +139,8 @@ public class RaeunPlugin extends Plugin
 	private int lastAgilityXp;
 	private int lastThievingXp;
 	private int treasureHeld = -1;
+	// -1 until the inventory has been seen.
+	private int lockpicks = -1;
 
 	int sessionXp;
 	int activeTicks;
@@ -202,7 +207,8 @@ public class RaeunPlugin extends Plugin
 			{
 				lastAgilityXp = client.getSkillExperience(Skill.AGILITY);
 				lastThievingXp = client.getSkillExperience(Skill.THIEVING);
-				treasureHeld = countTreasure(client.getItemContainer(INVENTORY));
+				treasureHeld = count(client.getItemContainer(INVENTORY), SUNKEN_TREASURE);
+				lockpicks = count(client.getItemContainer(INVENTORY), LOCKPICK);
 				scanScene();
 			}
 		});
@@ -274,6 +280,17 @@ public class RaeunPlugin extends Plugin
 			configManager.setConfiguration(RaeunConfig.GROUP, HIGHLIGHT_KEY, RaeunConfig.Highlight.FAST);
 		}
 		configManager.unsetConfiguration(RaeunConfig.GROUP, OLD_SLOW_KEY);
+	}
+
+	// The chest needs 65 Thieving and a lockpick in the inventory.
+	boolean chestLootable()
+	{
+		return lockpicks != 0 && client.getRealSkillLevel(Skill.THIEVING) >= CHEST_THIEVING;
+	}
+
+	boolean lockpickMissing()
+	{
+		return config.warnNoLockpick() && lockpicks == 0 && client.getRealSkillLevel(Skill.THIEVING) >= CHEST_THIEVING;
 	}
 
 	boolean chestOpenable(TileObject o)
@@ -453,6 +470,7 @@ public class RaeunPlugin extends Plugin
 			lastAgilityXp = 0;
 			lastThievingXp = 0;
 			treasureHeld = -1;
+			lockpicks = -1;
 			lapStartTick = -1;
 		}
 	}
@@ -498,8 +516,7 @@ public class RaeunPlugin extends Plugin
 	// Only hold the jump back when the chest can actually be looted, so a missed XP drop can't leave you stuck.
 	boolean hideFinalJump()
 	{
-		if (!config.hideJumpUntilLooted() || chestLooted || lapStartTick < 0
-			|| client.getRealSkillLevel(Skill.THIEVING) < CHEST_THIEVING)
+		if (!config.hideJumpUntilLooted() || chestLooted || lapStartTick < 0 || !chestLootable())
 		{
 			return false;
 		}
@@ -693,7 +710,8 @@ public class RaeunPlugin extends Plugin
 		{
 			return;
 		}
-		int held = countTreasure(e.getItemContainer());
+		lockpicks = count(e.getItemContainer(), LOCKPICK);
+		int held = count(e.getItemContainer(), SUNKEN_TREASURE);
 		if (treasureHeld >= 0 && held > treasureHeld && onCourse())
 		{
 			treasure += held - treasureHeld;
@@ -701,7 +719,7 @@ public class RaeunPlugin extends Plugin
 		treasureHeld = held;
 	}
 
-	private static int countTreasure(ItemContainer container)
+	private static int count(ItemContainer container, int id)
 	{
 		if (container == null)
 		{
@@ -710,7 +728,7 @@ public class RaeunPlugin extends Plugin
 		int count = 0;
 		for (Item item : container.getItems())
 		{
-			if (item.getId() == SUNKEN_TREASURE)
+			if (item.getId() == id)
 			{
 				count += item.getQuantity();
 			}

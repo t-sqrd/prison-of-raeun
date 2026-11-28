@@ -66,7 +66,11 @@ class RaeunPanelOverlay extends OverlayPanel
 		{
 			line("Treasure", plugin.treasure + String.format(Locale.US, " (%.0f/hr)", plugin.treasurePerHour()), Color.WHITE);
 		}
-		if (config.showChest() && config.highlightChest() && plugin.lapStartTick >= 0 && !plugin.chestLooted)
+		if (plugin.lockpickMissing())
+		{
+			line("Lockpick", "missing", RaeunPlugin.WARN);
+		}
+		if (config.showChest() && config.highlightChest() && plugin.lapStartTick >= 0 && !plugin.chestLooted && plugin.chestLootable())
 		{
 			line("Chest", "not looted", config.chestColor());
 		}
