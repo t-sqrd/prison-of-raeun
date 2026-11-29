@@ -86,7 +86,8 @@ public class RaeunPlugin extends Plugin
 	};
 
 	private static final int SUNKEN_TREASURE = 35033;
-	private static final int LOCKPICK = 1523;
+	// Lockpick, hair clip, strange old lockpick and its fully charged form.
+	private static final int[] LOCKPICK = {1523, 11682, 24738, 24740};
 	static final Color WARN = new Color(0xFF, 0x4D, 0x4D);
 	private static final int INVENTORY = 93;
 	private static final int LAP_FINISH_XP = 900;
@@ -719,7 +720,7 @@ public class RaeunPlugin extends Plugin
 		treasureHeld = held;
 	}
 
-	private static int count(ItemContainer container, int id)
+	private static int count(ItemContainer container, int... ids)
 	{
 		if (container == null)
 		{
@@ -728,9 +729,13 @@ public class RaeunPlugin extends Plugin
 		int count = 0;
 		for (Item item : container.getItems())
 		{
-			if (item.getId() == id)
+			for (int id : ids)
 			{
-				count += item.getQuantity();
+				if (item.getId() == id)
+				{
+					count += item.getQuantity();
+					break;
+				}
 			}
 		}
 		return count;
