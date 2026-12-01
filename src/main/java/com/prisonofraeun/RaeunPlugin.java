@@ -16,11 +16,15 @@ import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.MenuAction;
 import net.runelite.api.ObjectComposition;
+import net.runelite.api.Player;
+import net.runelite.api.Renderable;
+import net.runelite.api.Point;
 import net.runelite.api.Scene;
 import net.runelite.api.Skill;
 import net.runelite.api.Tile;
 import net.runelite.api.TileObject;
 import net.runelite.api.WorldView;
+import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.DecorativeObjectDespawned;
@@ -38,6 +42,11 @@ import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.WallObjectDespawned;
 import net.runelite.api.events.WallObjectSpawned;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.callback.Hooks;
+import net.runelite.client.chat.ChatColorType;
+import net.runelite.client.chat.ChatMessageBuilder;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.RuneScapeProfileChanged;
@@ -56,20 +65,33 @@ import org.slf4j.LoggerFactory;
 public class RaeunPlugin extends Plugin
 {
 	private static final Logger LOG = LoggerFactory.getLogger(RaeunPlugin.class);
-	private static final int[][] OBSTACLES = {{63570, 63584}, {63589, 63589}, {63593, 63594}, {63596, 63597}, {63622, 63623}, {63636, 63636}};
+	private static final int[][] OBSTACLES = {{63570, 63584}, {63589, 63589}, {63593, 63594}, {63596, 63597}};
 	private static final int[] SLOW_GAPS = {63573, 63577, 63581, 63582};
 	// Slow route gaps that save a little time but are never needed to finish a lap.
 	private static final int[] OPTIONAL_GAPS = {63577, 63581};
 	// Obstacles only the fast route uses.
 	private static final int[] FAST_GAPS = {63571, 63572, 63575, 63576, 63579, 63580, 63584, 63589, 63593, 63594};
 	static final int START = 63570;
+	// Everything from the first gap to here, plus the chest, sits inside the prison. The other outlined jumps are out on The Graveyard.
+	private static final int LAST_COURSE_ID = 63597;
+	static final String VERSION = "1.4.1";
+	private static final String VERSION_KEY = "lastSeenVersion";
+	// The first version to record what you last ran. Before it, an update and a new install look the same.
+	private static final String FIRST_RECORDED = "1.4.1";
+	private static final String UPDATE_NOTE = ": route colours are back to how they were before 1.4.0, charged jumps show where to stop on the charge bar, lap timer fixes, and the settings are tidied into sections.";
+	private static final int OFF_COURSE_TICKS = 5;
+	// Played while a jump is being charged. The charge shows on your own health bar, one fifth a click.
+	private static final int CHARGE_ANIM = 15256;
+	// The jump itself, while the game's bar drains back down.
+	private static final int RELEASE_ANIM = 15257;
+	static final int MAX_CHARGES = 5;
 	// Charged jumps on the course itself, which only the fast route uses.
 	private static final int[] COURSE_CHARGED = {63585, 63592};
 	private static final String OLD_SLOW_KEY = "showSlowRoute";
 	private static final String HIGHLIGHT_KEY = "highlight";
-	private static final Pattern LAP_DURATION = Pattern.compile("Lap duration: ([\\d:.]+)");
-	private static final Pattern PERSONAL_BEST = Pattern.compile("Personal best: ([\\d:.]+)");
-	private static final int[][] CHARGED_GAPS = {{63585, 63588}, {63590, 63592}, {63616, 63617}, {63872, 63885}};
+	private static final Pattern LAP_DURATION = Pattern.compile("Lap duration: (?:@\\w+@)?([\\d:.]+)");
+	private static final Pattern PERSONAL_BEST = Pattern.compile("Personal best: (?:@\\w+@)?([\\d:.]+)");
+	private static final int[][] CHARGED_GAPS = {{63585, 63588}, {63590, 63592}};
 	private static final int FIRST_CHARGED_GAP = 63585;
 	private static final int[] CHARGED_CLICKS = {2, 4, 3, 2, 0, 2, 4, 2};
 	private static final int STEPPING_STONE = 63595;
@@ -112,6 +134,7 @@ public class RaeunPlugin extends Plugin
 		boolean solidWhenPicked;
 		boolean solid = true;
 		boolean lineFirst;
+		boolean course;
 
 		Tracked(Kind kind)
 		{
@@ -133,10 +156,24 @@ public class RaeunPlugin extends Plugin
 	private RaeunSceneOverlay sceneOverlay;
 	@Inject
 	private RaeunPanelOverlay panelOverlay;
+	@Inject
+	private RaeunChargeOverlay chargeOverlay;
+	@Inject
+	private ChatMessageManager chatMessageManager;
+	@Inject
+	private Hooks hooks;
+
+	private final Hooks.RenderableDrawListener drawListener = this::shouldDraw;
 
 	final Map<TileObject, Tracked> objects = new IdentityHashMap<>();
 	private final Map<Integer, Kind> kinds = new HashMap<>();
 	private boolean stonesInScene;
+	private int courseObjects;
+	private int offCourseTicks;
+	private boolean pendingStart;
+	private boolean lapFromStart;
+	// Checked on the first game tick, so it also runs when the plugin starts before you log in.
+	private boolean updateCheckDue = true;
 
 	private int lastAgilityXp;
 	private int lastThievingXp;
@@ -151,6 +188,9 @@ public class RaeunPlugin extends Plugin
 	int treasure;
 
 	int lapStartTick = -1;
+	// Clicks the jump being charged needs, 0 if unknown.
+	int chargeTarget;
+	int chargeTargetId;
 	int lapXp;
 	boolean chestLooted;
 
@@ -199,10 +239,13 @@ public class RaeunPlugin extends Plugin
 		kinds.put(CHEST, Kind.CHEST);
 
 		migrateSlowRouteSwitch();
+		migrateMergedSwitches();
 		loadBest();
 		resetSession();
 		overlayManager.add(sceneOverlay);
 		overlayManager.add(panelOverlay);
+		overlayManager.add(chargeOverlay);
+		hooks.registerRenderableDrawListener(drawListener);
 		clientThread.invoke(() ->
 		{
 			if (client.getGameState() == GameState.LOGGED_IN)
@@ -212,6 +255,7 @@ public class RaeunPlugin extends Plugin
 				treasureHeld = count(client.getItemContainer(INVENTORY), SUNKEN_TREASURE);
 				lockpicks = count(client.getItemContainer(INVENTORY), LOCKPICK);
 				scanScene();
+				updateCheckDue = true;
 			}
 		});
 	}
@@ -221,7 +265,9 @@ public class RaeunPlugin extends Plugin
 	{
 		overlayManager.remove(sceneOverlay);
 		overlayManager.remove(panelOverlay);
-		objects.clear();
+		overlayManager.remove(chargeOverlay);
+		hooks.unregisterRenderableDrawListener(drawListener);
+		clearObjects();
 		kinds.clear();
 	}
 
@@ -232,16 +278,45 @@ public class RaeunPlugin extends Plugin
 		lastXpTick = -1;
 		laps = 0;
 		treasure = 0;
-		lapStartTick = -1;
-		lapXp = 0;
-		chestLooted = false;
+		cancelLap();
 		lastLapCs = 0;
 		lastLapWasBest = false;
 	}
 
+	// Inside the prison itself, not just near the outlined jumps elsewhere on The Graveyard.
 	boolean onCourse()
 	{
-		return !objects.isEmpty();
+		return courseObjects > 0;
+	}
+
+	static boolean courseId(int id)
+	{
+		return id == CHEST || (id >= START && id <= LAST_COURSE_ID);
+	}
+
+	private void clearObjects()
+	{
+		objects.clear();
+		courseObjects = 0;
+		stonesInScene = false;
+	}
+
+	private void untrack(TileObject o)
+	{
+		Tracked t = objects.remove(o);
+		if (t != null && t.course)
+		{
+			courseObjects--;
+		}
+	}
+
+	private void cancelLap()
+	{
+		lapStartTick = -1;
+		lapXp = 0;
+		chestLooted = false;
+		pendingStart = false;
+		lapFromStart = false;
 	}
 
 	static int clicksNeeded(int id)
@@ -253,6 +328,10 @@ public class RaeunPlugin extends Plugin
 	// Whether an obstacle is outlined under the chosen setting. The chest has its own switch.
 	static boolean outlined(RaeunConfig.Highlight mode, Kind kind, int id, boolean lineFirst)
 	{
+		if (mode == RaeunConfig.Highlight.NONE)
+		{
+			return false;
+		}
 		if (mode == RaeunConfig.Highlight.FAST)
 		{
 			return kind != Kind.SLOW;
@@ -286,6 +365,21 @@ public class RaeunPlugin extends Plugin
 			configManager.setConfiguration(RaeunConfig.GROUP, HIGHLIGHT_KEY, RaeunConfig.Highlight.FAST);
 		}
 		configManager.unsetConfiguration(RaeunConfig.GROUP, OLD_SLOW_KEY);
+	}
+
+	// "Outline obstacles" became the Off choice, and click counts now follow the labels switch.
+	private void migrateMergedSwitches()
+	{
+		if ("false".equals(configManager.getConfiguration(RaeunConfig.GROUP, "highlightObstacles")))
+		{
+			configManager.setConfiguration(RaeunConfig.GROUP, HIGHLIGHT_KEY, RaeunConfig.Highlight.NONE);
+		}
+		if ("false".equals(configManager.getConfiguration(RaeunConfig.GROUP, "showClickCounts")))
+		{
+			configManager.setConfiguration(RaeunConfig.GROUP, "showLabels", false);
+		}
+		configManager.unsetConfiguration(RaeunConfig.GROUP, "highlightObstacles");
+		configManager.unsetConfiguration(RaeunConfig.GROUP, "showClickCounts");
 	}
 
 	// The chest needs 65 Thieving and a lockpick in the inventory.
@@ -322,8 +416,7 @@ public class RaeunPlugin extends Plugin
 
 	private void scanScene()
 	{
-		objects.clear();
-		stonesInScene = false;
+		clearObjects();
 		WorldView wv = client.getTopLevelWorldView();
 		Scene scene = wv == null ? null : wv.getScene();
 		if (scene == null)
@@ -378,7 +471,12 @@ public class RaeunPlugin extends Plugin
 			WorldPoint p = WorldPoint.fromLocalInstance(client, o.getLocalLocation());
 			t.lineFirst = p != null && p.getX() == LINE_FIRST_X && p.getY() == LINE_FIRST_Y;
 		}
-		objects.put(o, t);
+		t.course = courseId(o.getId());
+		Tracked old = objects.put(o, t);
+		if (t.course && (old == null || !old.course))
+		{
+			courseObjects++;
+		}
 	}
 
 	private void placeOnGrid(TileObject stone, Tracked t)
@@ -423,7 +521,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onGameObjectDespawned(GameObjectDespawned e)
 	{
-		objects.remove(e.getGameObject());
+		untrack(e.getGameObject());
 	}
 
 	@Subscribe
@@ -435,7 +533,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onGroundObjectDespawned(GroundObjectDespawned e)
 	{
-		objects.remove(e.getGroundObject());
+		untrack(e.getGroundObject());
 	}
 
 	@Subscribe
@@ -447,7 +545,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onDecorativeObjectDespawned(DecorativeObjectDespawned e)
 	{
-		objects.remove(e.getDecorativeObject());
+		untrack(e.getDecorativeObject());
 	}
 
 	@Subscribe
@@ -459,7 +557,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onWallObjectDespawned(WallObjectDespawned e)
 	{
-		objects.remove(e.getWallObject());
+		untrack(e.getWallObject());
 	}
 
 	@Subscribe
@@ -468,8 +566,7 @@ public class RaeunPlugin extends Plugin
 		GameState state = e.getGameState();
 		if (state == GameState.LOADING || state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
 		{
-			objects.clear();
-			stonesInScene = false;
+			clearObjects();
 		}
 		if (state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
 		{
@@ -477,7 +574,8 @@ public class RaeunPlugin extends Plugin
 			lastThievingXp = 0;
 			treasureHeld = -1;
 			lockpicks = -1;
-			lapStartTick = -1;
+			cancelLap();
+			updateCheckDue = true;
 		}
 	}
 
@@ -491,22 +589,92 @@ public class RaeunPlugin extends Plugin
 	public void onMenuOptionClicked(MenuOptionClicked e)
 	{
 		MenuAction action = e.getMenuAction();
-		if (action != MenuAction.GAME_OBJECT_FIRST_OPTION && action != MenuAction.GAME_OBJECT_SECOND_OPTION
-			&& action != MenuAction.GAME_OBJECT_THIRD_OPTION && action != MenuAction.GAME_OBJECT_FOURTH_OPTION
-			&& action != MenuAction.GAME_OBJECT_FIFTH_OPTION)
+		boolean object = action == MenuAction.GAME_OBJECT_FIRST_OPTION || action == MenuAction.GAME_OBJECT_SECOND_OPTION
+			|| action == MenuAction.GAME_OBJECT_THIRD_OPTION || action == MenuAction.GAME_OBJECT_FOURTH_OPTION
+			|| action == MenuAction.GAME_OBJECT_FIFTH_OPTION;
+		if (object && kinds.get(e.getId()) == Kind.CHARGED)
 		{
+			chargeTarget = clicksNeeded(e.getId());
+			chargeTargetId = e.getId();
+		}
+		if (object && e.getId() == START)
+		{
+			// The lap only starts once you actually reach the gap, see onGameTick.
+			pendingStart = true;
 			return;
 		}
-		Kind kind = kinds.get(e.getId());
-		if (kind == null || kind == Kind.CHEST)
+		String name = action.name();
+		if (object || action == MenuAction.WALK || name.startsWith("NPC_") || name.startsWith("GROUND_ITEM_") || name.startsWith("PLAYER_"))
 		{
-			return;
+			// Clicked away before getting there.
+			pendingStart = false;
 		}
-		LOG.debug("Raeun click: id={} kind={} option={} tick={} scene={},{}", e.getId(), kind, e.getMenuOption(), client.getTickCount(), e.getParam0(), e.getParam1());
-		if (lapStartTick < 0)
+	}
+
+	// With our own charge bar on, the game's bar above your head is hidden for as long as a charged jump lasts. Anything else drawn over your head goes with it for those few ticks.
+	private boolean shouldDraw(Renderable renderable, boolean drawingUI)
+	{
+		if (!drawingUI || renderable != client.getLocalPlayer())
 		{
-			startLap(client.getTickCount());
+			return true;
 		}
+		int anim = client.getLocalPlayer().getAnimation();
+		return (anim != CHARGE_ANIM && anim != RELEASE_ANIM) || config.chargeBar() != RaeunConfig.ChargeStyle.STEPS;
+	}
+
+	// How many clicks the current jump has been charged with, or -1 when not charging.
+	int charges()
+	{
+		Player me = client.getLocalPlayer();
+		if (me == null || me.getAnimation() != CHARGE_ANIM)
+		{
+			return -1;
+		}
+		int scale = me.getHealthScale();
+		int ratio = me.getHealthRatio();
+		return scale > 0 && ratio > 0 ? Math.round(ratio * (float) MAX_CHARGES / scale) : 0;
+	}
+
+	private boolean atStart()
+	{
+		Player me = client.getLocalPlayer();
+		if (me == null)
+		{
+			return false;
+		}
+		LocalPoint p = me.getLocalLocation();
+		for (TileObject o : objects.keySet())
+		{
+			if (o.getId() != START)
+			{
+				continue;
+			}
+			int minX;
+			int minY;
+			int maxX;
+			int maxY;
+			if (o instanceof GameObject)
+			{
+				Point min = ((GameObject) o).getSceneMinLocation();
+				Point max = ((GameObject) o).getSceneMaxLocation();
+				minX = min.getX();
+				minY = min.getY();
+				maxX = max.getX();
+				maxY = max.getY();
+			}
+			else
+			{
+				minX = maxX = o.getLocalLocation().getSceneX();
+				minY = maxY = o.getLocalLocation().getSceneY();
+			}
+			int dx = Math.max(0, Math.max(minX - p.getSceneX(), p.getSceneX() - maxX));
+			int dy = Math.max(0, Math.max(minY - p.getSceneY(), p.getSceneY() - maxY));
+			if (Math.max(dx, dy) <= 1)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Subscribe
@@ -536,9 +704,11 @@ public class RaeunPlugin extends Plugin
 		return false;
 	}
 
-	private void startLap(int tick)
+	private void startLap(int tick, boolean fromStart)
 	{
 		lapStartTick = tick;
+		lapFromStart = fromStart;
+		pendingStart = false;
 		lapXp = 0;
 		chestLooted = false;
 	}
@@ -571,7 +741,8 @@ public class RaeunPlugin extends Plugin
 		lastXpTick = tick;
 		if (lapStartTick < 0)
 		{
-			startLap(tick);
+			// The first gap gives its XP before the tick that would spot you there. Anything else is a lap picked up part way round, which is never timed as a whole lap.
+			startLap(tick, pendingStart && atStart());
 		}
 		lapXp += gained;
 		if (gained >= LAP_FINISH_XP)
@@ -589,7 +760,7 @@ public class RaeunPlugin extends Plugin
 	private void finishLap(int tick)
 	{
 		int ticks = tick - lapStartTick;
-		boolean whole = lapXp >= WHOLE_LAP_XP && ticks > 0;
+		boolean whole = lapFromStart && lapXp >= WHOLE_LAP_XP && ticks > 0;
 		laps++;
 		// Our own count, in hundredths of a second. Replaced by the game's exact time when its message arrives.
 		int cs = ticks * 60;
@@ -607,9 +778,7 @@ public class RaeunPlugin extends Plugin
 		{
 			applyGameLap();
 		}
-		lapStartTick = -1;
-		lapXp = 0;
-		chestLooted = false;
+		cancelLap();
 	}
 
 	// The game posts the exact lap time and personal best when a lap ends, so prefer those over our own count.
@@ -694,18 +863,52 @@ public class RaeunPlugin extends Plugin
 		{
 			refreshStones();
 		}
-		if (lastXpTick < 0)
+		if (updateCheckDue)
 		{
-			return;
+			updateCheckDue = false;
+			announceUpdate();
 		}
-		if (client.getTickCount() - lastXpTick <= IDLE_TICKS)
+		if (onCourse())
+		{
+			offCourseTicks = 0;
+			if (pendingStart && atStart())
+			{
+				startLap(client.getTickCount(), true);
+			}
+		}
+		else if (++offCourseTicks >= OFF_COURSE_TICKS)
+		{
+			// Left the prison, so there is no lap to time any more.
+			cancelLap();
+		}
+		if (lastXpTick >= 0 && client.getTickCount() - lastXpTick <= IDLE_TICKS)
 		{
 			activeTicks++;
 		}
-		else
+	}
+
+	// One chat line the first time you log in after an update. From the next version on, a new install has nothing recorded and is told nothing.
+	private void announceUpdate()
+	{
+		String seen = configManager.getConfiguration(RaeunConfig.GROUP, VERSION_KEY);
+		if (VERSION.equals(seen))
 		{
-			lapStartTick = -1;
-			lapXp = 0;
+			return;
+		}
+		configManager.setConfiguration(RaeunConfig.GROUP, VERSION_KEY, VERSION);
+		if (seen != null || VERSION.equals(FIRST_RECORDED))
+		{
+			// Only the name and version take the highlight colour, so it follows whatever chat colours you have set.
+			String message = new ChatMessageBuilder()
+				.append(ChatColorType.HIGHLIGHT)
+				.append("Prison of Raeun " + VERSION)
+				.append(ChatColorType.NORMAL)
+				.append(UPDATE_NOTE)
+				.build();
+			chatMessageManager.queue(QueuedMessage.builder()
+				.type(ChatMessageType.CONSOLE)
+				.runeLiteFormattedMessage(message)
+				.build());
 		}
 	}
 

@@ -8,6 +8,7 @@ import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
 import net.runelite.client.config.Range;
+import net.runelite.client.config.Units;
 import net.runelite.client.ui.FontManager;
 
 @ConfigGroup(RaeunConfig.GROUP)
@@ -46,9 +47,27 @@ public interface RaeunConfig extends Config
 		}
 	}
 
+	enum ChargeStyle
+	{
+		OFF("Off"), GAME_BAR("Marks on game bar"), STEPS("Own bar");
+
+		private final String name;
+
+		ChargeStyle(String name)
+		{
+			this.name = name;
+		}
+
+		@Override
+		public String toString()
+		{
+			return name;
+		}
+	}
+
 	enum Highlight
 	{
-		ALL("All"), FAST("Fast route"), SLOW("Slow route");
+		ALL("All"), FAST("Fast route"), SLOW("Slow route"), NONE("Off");
 
 		private final String name;
 
@@ -64,82 +83,98 @@ public interface RaeunConfig extends Config
 		}
 	}
 
-	@ConfigSection(name = "Info box", description = "Choose what the info box shows", position = 10)
+	@ConfigSection(name = "Chest", description = "Reminders for the reward chest", position = 10, closedByDefault = true)
+	String chest = "chest";
+
+	@ConfigSection(name = "Style", description = "How the outlines look", position = 15, closedByDefault = true)
+	String style = "style";
+
+	@ConfigSection(name = "Info box", description = "Choose what the info box shows", position = 20, closedByDefault = true)
 	String infoBox = "infoBox";
 
-	@ConfigSection(name = "Colours", description = "Outline colours", position = 20)
+	@ConfigSection(name = "Colours", description = "Outline colours", position = 30, closedByDefault = true)
 	String colours = "colours";
 
-	@ConfigItem(keyName = "highlightObstacles", name = "Outline obstacles", description = "Outline every obstacle you can click, and show the clicks each charged jump needs", position = 0)
-	default boolean highlightObstacles()
-	{
-		return true;
-	}
-
-	@ConfigItem(keyName = "highlightChest", name = "Outline chest until looted", description = "Outline the reward chest during a lap until you have looted it (needs 65 Thieving)", position = 1)
+	@ConfigItem(keyName = "highlightChest", name = "Outline chest until looted", description = "Outline the reward chest during a lap until you have looted it (needs 65 Thieving)", section = chest, position = 0)
 	default boolean highlightChest()
 	{
 		return true;
 	}
 
-	@ConfigItem(keyName = "highlight", name = "Obstacles to outline", description = "All: both routes. Fast route: hides the gaps that start the slow way round. Slow route: hides the shortcuts, charged jumps and rows of three stepping stones, and outlines only the first stone of the long line", position = 2)
+	@ConfigItem(keyName = "highlight", name = "Obstacles to outline", description = "Off: no outlines. All: both routes. Fast route: hides the gaps that start the slow way round. Slow route: hides the shortcuts, charged jumps and rows of three stepping stones, and outlines only the first stone of the long line", position = 0)
 	default Highlight highlight()
 	{
 		return Highlight.ALL;
 	}
 
-	@ConfigItem(keyName = "showClickCounts", name = "Show click counts", description = "Show how many clicks each charged jump needs (2, 3 or 4), inside the outline", position = 3)
-	default boolean showClickCounts()
+	@ConfigItem(keyName = "chargeBar", name = "Charge bar", description = "Shows where to stop clicking while you charge a jump. Marks on game bar: a tick every click and a stop line on the game's own bar. Own bar: a separate bar of five blocks that replaces the game's bar while you charge. Its height and size are under Style", position = 1)
+	default ChargeStyle chargeBar()
 	{
-		return true;
+		return ChargeStyle.GAME_BAR;
 	}
 
-	@ConfigItem(keyName = "showLabels", name = "Show text labels", description = "Show the Start and Loot chest labels. Turn off for outlines only", position = 4)
+	@ConfigItem(keyName = "showLabels", name = "Show labels", description = "Show the click counts on charged jumps and the Start and Loot chest labels. Turn off for outlines only", position = 2)
 	default boolean showLabels()
 	{
 		return true;
 	}
 
 	@Range(min = 1, max = 6)
-	@ConfigItem(keyName = "outlineWidth", name = "Outline width", description = "How thick the outlines are", position = 5)
+	@ConfigItem(keyName = "outlineWidth", name = "Outline width", description = "How thick the outlines are", section = style, position = 0)
 	default int outlineWidth()
 	{
 		return 2;
 	}
 
 	@Range(max = 255)
-	@ConfigItem(keyName = "fillOpacity", name = "Fill opacity", description = "How solid the colour inside each outline is. 0 for outlines only, 255 for solid", position = 6)
+	@ConfigItem(keyName = "fillOpacity", name = "Fill opacity", description = "How solid the colour inside each outline is. 0 for outlines only, 255 for solid", section = style, position = 1)
 	default int fillOpacity()
 	{
 		return 35;
 	}
 
-	@ConfigItem(keyName = "labelSize", name = "Label size", description = "Text size for the click counts and labels", position = 7)
+	@ConfigItem(keyName = "labelSize", name = "Label size", description = "Text size for the click counts and labels", section = style, position = 2)
 	default LabelSize labelSize()
 	{
 		return LabelSize.BOLD;
 	}
 
 	@Range(min = 5, max = 60)
-	@ConfigItem(keyName = "highlightDistance", name = "Highlight distance", description = "How many tiles away obstacles are outlined", position = 8)
+	@ConfigItem(keyName = "highlightDistance", name = "Highlight distance", description = "How many tiles away obstacles are outlined", section = style, position = 3)
 	default int highlightDistance()
 	{
 		return 30;
 	}
 
-	@ConfigItem(keyName = "showFakeStones", name = "Show fake stones faintly", description = "Give the fake stepping stones a faint grey outline instead of hiding them", position = 9)
+	@Range(min = -100, max = 300)
+	@Units(Units.PIXELS)
+	@ConfigItem(keyName = "ownBarOffset", name = "Own bar height", description = "How far above your head the charge bar sits when it is set to Own bar. Raise it to clear your name or overhead text", section = style, position = 4)
+	default int ownBarOffset()
+	{
+		return 40;
+	}
+
+	@Range(min = 50, max = 400)
+	@Units(Units.PERCENT)
+	@ConfigItem(keyName = "ownBarSize", name = "Own bar size", description = "How big the charge bar is when it is set to Own bar", section = style, position = 5)
+	default int ownBarSize()
+	{
+		return 100;
+	}
+
+	@ConfigItem(keyName = "showFakeStones", name = "Show fake stones faintly", description = "Give the fake stepping stones a faint grey outline instead of hiding them", position = 3)
 	default boolean showFakeStones()
 	{
 		return false;
 	}
 
-	@ConfigItem(keyName = "hideJumpUntilLooted", name = "Loot chest before final jump", description = "Until you have looted the chest this lap, a left click on the last obstacle no longer jumps and it is not outlined, so you can't leave by accident. Jump stays in the right-click menu (needs 65 Thieving)", position = 10)
+	@ConfigItem(keyName = "hideJumpUntilLooted", name = "Loot chest before final jump", description = "Until you have looted the chest this lap, a left click on the last obstacle no longer jumps and it is not outlined, so you can't leave by accident. Jump stays in the right-click menu (needs 65 Thieving)", section = chest, position = 1)
 	default boolean hideJumpUntilLooted()
 	{
 		return true;
 	}
 
-	@ConfigItem(keyName = "warnNoLockpick", name = "Warn when no lockpick", description = "Warn in the info box and on the first obstacle when you have no lockpick for the chest (needs 65 Thieving)", position = 11)
+	@ConfigItem(keyName = "warnNoLockpick", name = "Warn when no lockpick", description = "Warn in the info box and on the first obstacle when you have no lockpick for the chest (needs 65 Thieving)", section = chest, position = 2)
 	default boolean warnNoLockpick()
 	{
 		return true;
@@ -200,7 +235,7 @@ public interface RaeunConfig extends Config
 	}
 
 	@Alpha
-	@ConfigItem(keyName = "obstacleColor", name = "Shared", description = "Obstacles every lap passes", section = colours, position = 0)
+	@ConfigItem(keyName = "obstacleColor", name = "Shared", description = "Obstacles every lap passes, and the gaps only the fast route clicks unless the switch below is on", section = colours, position = 0)
 	default Color obstacleColor()
 	{
 		return new Color(0xFF, 0xC8, 0x3D);
@@ -213,22 +248,28 @@ public interface RaeunConfig extends Config
 		return new Color(0x5E, 0xE0, 0x7A);
 	}
 
+	@ConfigItem(keyName = "fastOnlyColour", name = "Fast-only gaps as fast route", description = "Use the fast route colour for the gaps and line stones that only the fast route clicks. Off, they keep the shared colour", section = colours, position = 2)
+	default boolean fastOnlyColour()
+	{
+		return false;
+	}
+
 	@Alpha
-	@ConfigItem(keyName = "chargedColor", name = "Charged jump", description = "Stones that need more than one click", section = colours, position = 2)
+	@ConfigItem(keyName = "chargedColor", name = "Charged jump", description = "Stones that need more than one click", section = colours, position = 3)
 	default Color chargedColor()
 	{
 		return new Color(0x5C, 0xE1, 0xFF);
 	}
 
 	@Alpha
-	@ConfigItem(keyName = "slowColor", name = "Slow route", description = "Gaps that start the slow way round", section = colours, position = 3)
+	@ConfigItem(keyName = "slowColor", name = "Slow route", description = "Gaps that start the slow way round", section = colours, position = 4)
 	default Color slowColor()
 	{
 		return new Color(0xFF, 0x4D, 0x4D);
 	}
 
 	@Alpha
-	@ConfigItem(keyName = "chestColor", name = "Chest", description = "The reward chest", section = colours, position = 4)
+	@ConfigItem(keyName = "chestColor", name = "Chest", description = "The reward chest", section = colours, position = 5)
 	default Color chestColor()
 	{
 		return new Color(0xFF, 0x5F, 0xD2);
