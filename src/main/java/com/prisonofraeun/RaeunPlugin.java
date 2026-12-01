@@ -203,6 +203,7 @@ public class RaeunPlugin extends Plugin
 	private int bestBeforeFinishCs;
 	private int gameLapCs;
 	private int gameBestCs;
+	private boolean gameNewBest;
 
 	@Provides
 	RaeunConfig provideConfig(ConfigManager manager)
@@ -798,6 +799,7 @@ public class RaeunPlugin extends Plugin
 		gameLapCs = parseTime(duration.group(1));
 		Matcher best = PERSONAL_BEST.matcher(text);
 		gameBestCs = best.find() ? parseTime(best.group(1)) : 0;
+		gameNewBest = text.toLowerCase().contains("new personal best");
 		gameLapTick = client.getTickCount();
 		applyGameLap();
 	}
@@ -822,7 +824,8 @@ public class RaeunPlugin extends Plugin
 		else
 		{
 			// No old best in the message: either a new personal best or the first lap ever.
-			lastLapWasBest = known <= 0 || gameLapCs <= known;
+			// When the game calls it a new best, a lower saved time can only be a wrong one.
+			lastLapWasBest = gameNewBest || known <= 0 || gameLapCs <= known;
 			best = lastLapWasBest ? gameLapCs : known;
 		}
 		if (best != bestLapCs)
@@ -854,6 +857,16 @@ public class RaeunPlugin extends Plugin
 	{
 		bestLapCs = cs;
 		configManager.setRSProfileConfiguration(RaeunConfig.GROUP, BEST_CS_KEY, cs);
+	}
+
+	// Forgets the saved best, so the next whole lap sets it again.
+	void resetBest()
+	{
+		bestLapCs = 0;
+		bestBeforeFinishCs = 0;
+		lastLapWasBest = false;
+		configManager.unsetRSProfileConfiguration(RaeunConfig.GROUP, BEST_CS_KEY);
+		configManager.unsetRSProfileConfiguration(RaeunConfig.GROUP, BEST_KEY);
 	}
 
 	@Subscribe

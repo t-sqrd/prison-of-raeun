@@ -32,6 +32,7 @@ class RaeunPanelOverlay extends OverlayPanel
 		this.config = config;
 		setPosition(OverlayPosition.TOP_LEFT);
 		addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Reset", "Raeun session", e -> plugin.resetSession());
+		addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Reset", "Raeun best lap", e -> plugin.resetBest());
 	}
 
 	@Override
