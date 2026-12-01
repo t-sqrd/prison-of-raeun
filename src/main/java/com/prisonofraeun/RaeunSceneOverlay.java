@@ -49,7 +49,7 @@ class RaeunSceneOverlay extends Overlay
 		{
 			return null;
 		}
-		boolean obstacles = config.highlightObstacles();
+		boolean obstacles = config.highlight() != RaeunConfig.Highlight.NONE;
 		boolean chestWanted = config.highlightChest() && !plugin.chestLooted && plugin.lapStartTick >= 0 && plugin.chestLootable();
 		if (!obstacles && !chestWanted)
 		{
@@ -74,6 +74,7 @@ class RaeunSceneOverlay extends Overlay
 		int right = client.getViewportXOffset() + client.getViewportWidth() + OFFSCREEN_MARGIN;
 		int bottom = client.getViewportYOffset() + client.getViewportHeight() + OFFSCREEN_MARGIN;
 		g.setFont(config.labelSize().font());
+		int charges = plugin.charges();
 
 		for (Map.Entry<TileObject, RaeunPlugin.Tracked> en : plugin.objects.entrySet())
 		{
@@ -118,6 +119,14 @@ class RaeunSceneOverlay extends Overlay
 					break;
 				case CHARGED:
 					int need = RaeunPlugin.clicksNeeded(o.getId());
+					if (need > 0 && charges >= 0 && o.getId() == plugin.chargeTargetId)
+					{
+						// Count down from the real charge, so a click that only walked you over is not counted.
+						need = Math.max(0, need - charges);
+						color = config.chargedColor();
+						label = String.valueOf(need);
+						break;
+					}
 					color = config.chargedColor();
 					label = need > 0 ? String.valueOf(need) : null;
 					break;
@@ -136,14 +145,14 @@ class RaeunSceneOverlay extends Overlay
 					color = config.fastColor();
 					break;
 				case FAST:
-					color = config.fastColor();
+					color = config.fastOnlyColour() ? config.fastColor() : config.obstacleColor();
 					break;
 				case SLOW:
 					color = config.slowColor();
 					break;
 				default:
 					// Past the first stone of the line, the rest are only clicked on the fast route.
-					color = o.getId() == RaeunPlugin.LINE_STONE && !t.lineFirst ? config.fastColor() : config.obstacleColor();
+					color = o.getId() == RaeunPlugin.LINE_STONE && !t.lineFirst && config.fastOnlyColour() ? config.fastColor() : config.obstacleColor();
 					if (o.getId() == RaeunPlugin.START && noLockpick)
 					{
 						label = "No lockpick";
@@ -176,7 +185,7 @@ class RaeunSceneOverlay extends Overlay
 			g.setStroke(hover && stroke != HEAVY ? THICK : stroke);
 			g.draw(box);
 
-			boolean labelWanted = t.kind == RaeunPlugin.Kind.CHARGED ? config.showClickCounts() : config.showLabels();
+			boolean labelWanted = config.showLabels();
 			// The lockpick warning has its own switch, so it shows even with labels off.
 			if (label != null && (labelWanted || labelColor != null))
 			{

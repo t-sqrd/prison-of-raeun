@@ -24,12 +24,13 @@ You can turn off the whole box, or any line in it, in the plugin settings. To re
 
 ## Settings
 
-- Outline obstacles and the chest, each with its own switch
-- Choose which obstacles to outline: all of them, the fast route, or the slow route. The slow route outlines only the clicks a lap cannot be finished without: it leaves out the shortcuts, charged jumps, rows of three stepping stones and the optional gaps, and outlines only the first stone of the long line, since one click carries you across it
-- Click counts and text labels, each with its own switch, if you want outlines only
-- Outline width, fill opacity, label size and how far away obstacles are outlined
+Four settings sit at the top, and the rest are folded into sections you can leave shut.
+
+- Obstacles to outline: all of them, the fast route, the slow route, or off. The slow route outlines only the clicks a lap cannot be finished without: it leaves out the shortcuts, charged jumps, rows of three stepping stones and the optional gaps, and outlines only the first stone of the long line, since one click carries you across it
+- Charge bar: while you charge a jump, marks on the game's own bar show each click and where to stop. Or pick a separate bar drawn above your name
+- Show labels: the click counts, Start and Loot chest. The count on a charged jump ticks down as it charges, so a click that only walked you over is not counted
 - Show the fake stepping stones faintly instead of hiding them
-- Loot chest before final jump: until the chest is looted, a left click on the last obstacle no longer jumps and it is not outlined. Jump stays in the right-click menu. On by default so you don't forget the chest
-- Warn when no lockpick: a red "No lockpick" on the first obstacle and in the info box when you have none for the chest. On by default
+- Chest: outline it until looted, hold back the final jump until it is looted (Jump stays in the right-click menu), and warn when you have no lockpick
+- Style: outline width, fill opacity, label size, how far away obstacles are outlined, and the height and size of the separate charge bar
 - Info box, with a switch for every line
-- A colour for each kind of outline
+- Colours, one for each kind of outline. Gaps only the fast route clicks share the amber colour unless you switch them to the fast route colour
