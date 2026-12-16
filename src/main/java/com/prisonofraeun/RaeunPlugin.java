@@ -49,9 +49,12 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.PluginChanged;
 import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.agility.AgilityPlugin;
+import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.Text;
 import org.slf4j.Logger;
@@ -81,11 +84,11 @@ public class RaeunPlugin extends Plugin
 	private static final int EAST = 2770;
 	private static final int SOUTH = 10480;
 	private static final int NORTH = 10570;
-	static final String VERSION = "1.5.0";
+	static final String VERSION = "1.5.1";
 	private static final String VERSION_KEY = "lastSeenVersion";
 	// The first version to record what you last ran. Before it, an update and a new install look the same.
 	private static final String FIRST_RECORDED = "1.4.1";
-	private static final String UPDATE_NOTE = ": the debris and shipwrecks are outlined again after the game update, Christmas event crates no longer are, and there is a new Outline style setting under Style with hull and labels only.";
+	private static final String UPDATE_NOTE = ": new setting to hide the Agility plugin's outlines while you are in the prison, so obstacles are not outlined twice.";
 	private static final int OFF_COURSE_TICKS = 5;
 	// Played while a jump is being charged. The charge shows on your own health bar, one fifth a click.
 	private static final int CHARGE_ANIM = 15256;
@@ -169,6 +172,8 @@ public class RaeunPlugin extends Plugin
 	private boolean lapFromStart;
 	// Checked on the first game tick, so it also runs when the plugin starts before you log in.
 	private boolean updateCheckDue = true;
+	// The Agility plugin's outlines while they are hidden, so they can be put back.
+	private Overlay agilityOutlines;
 
 	private int lastAgilityXp;
 	private int lastThievingXp;
@@ -268,6 +273,7 @@ public class RaeunPlugin extends Plugin
 		overlayManager.remove(panelOverlay);
 		overlayManager.remove(chargeOverlay);
 		hooks.unregisterRenderableDrawListener(drawListener);
+		showAgilityOutlines();
 		objects.clear();
 	}
 
@@ -292,6 +298,45 @@ public class RaeunPlugin extends Plugin
 	static boolean inPrison(int x, int y)
 	{
 		return x >= WEST && x <= EAST && y >= SOUTH && y <= NORTH;
+	}
+
+	// Only its course outlines go. The lap counter is a separate overlay and stays, and none of the Agility settings are touched.
+	private void hideAgilityOutlines()
+	{
+		overlayManager.removeIf(o ->
+		{
+			if (!(o.getPlugin() instanceof AgilityPlugin) || !"AgilityOverlay".equals(o.getName()))
+			{
+				return false;
+			}
+			agilityOutlines = o;
+			return true;
+		});
+	}
+
+	private void showAgilityOutlines()
+	{
+		if (agilityOutlines != null)
+		{
+			overlayManager.add(agilityOutlines);
+			agilityOutlines = null;
+		}
+	}
+
+	private boolean agilityOutlinesUnwanted()
+	{
+		return config.hideAgilityOutlines() && onCourse() && config.highlight() != RaeunConfig.Highlight.NONE
+			&& config.outlineStyle() != RaeunConfig.OutlineStyle.LABELS;
+	}
+
+	@Subscribe
+	public void onPluginChanged(PluginChanged e)
+	{
+		if (!e.isLoaded() && e.getPlugin() instanceof AgilityPlugin)
+		{
+			// Switched off while hidden, so there is nothing to put back.
+			agilityOutlines = null;
+		}
 	}
 
 	private void cancelLap()
@@ -825,6 +870,14 @@ public class RaeunPlugin extends Plugin
 		{
 			updateCheckDue = false;
 			announceUpdate();
+		}
+		if (agilityOutlinesUnwanted())
+		{
+			hideAgilityOutlines();
+		}
+		else
+		{
+			showAgilityOutlines();
 		}
 		if (onCourse())
 		{

@@ -16,6 +16,8 @@ Charged jumps take 2-4-3-2 clicks in the first section and 2-4-2 in the last. Wh
 
 You can outline everything, the fast route only, or the slow route only. Slow route outlines just the clicks a lap can't be finished without.
 
+If you use the Agility plugin too, "Hide Agility plugin outlines" stops obstacles being outlined twice. It only applies inside the prison.
+
 ## Chest
 
 The final jump is held back until you loot the chest, so a left click won't skip it. Jump stays in the right-click menu. You get a warning if you start a lap without a lockpick.

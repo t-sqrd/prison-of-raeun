@@ -192,6 +192,12 @@ public interface RaeunConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(keyName = "hideAgilityOutlines", name = "Hide Agility plugin outlines", description = "Hide the Agility plugin's own outlines while you are in the prison, so obstacles are not outlined twice. They come back when you leave. Does nothing while outlines here are off or set to Labels only", position = 4)
+	default boolean hideAgilityOutlines()
+	{
+		return false;
+	}
+
 	@ConfigItem(keyName = "hideJumpUntilLooted", name = "Loot chest before final jump", description = "Until you have looted the chest this lap, a left click on the last obstacle no longer jumps and it is not outlined, so you can't leave by accident. Jump stays in the right-click menu (needs 65 Thieving)", section = chest, position = 1)
 	default boolean hideJumpUntilLooted()
 	{
