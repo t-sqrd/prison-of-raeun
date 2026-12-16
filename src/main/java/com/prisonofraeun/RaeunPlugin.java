@@ -65,20 +65,27 @@ import org.slf4j.LoggerFactory;
 public class RaeunPlugin extends Plugin
 {
 	private static final Logger LOG = LoggerFactory.getLogger(RaeunPlugin.class);
-	private static final int[][] OBSTACLES = {{63570, 63584}, {63589, 63589}, {63593, 63594}, {63596, 63597}};
+	static final int START = 63570;
+	static final int FINAL_JUMP = 63583;
+	// The line of stones after the second gap. Clicking the first one carries you across the whole line.
+	static final int LINE_STONE = 63596;
+	// Obstacles both routes pass. The shipwrecks (63928 and up) go away once you are past them.
+	private static final int[] SHARED = {START, 63928, 63932, FINAL_JUMP, LINE_STONE, 63597};
 	private static final int[] SLOW_GAPS = {63573, 63577, 63581, 63582};
 	// Slow route gaps that save a little time but are never needed to finish a lap.
 	private static final int[] OPTIONAL_GAPS = {63577, 63581};
 	// Obstacles only the fast route uses.
-	private static final int[] FAST_GAPS = {63571, 63572, 63575, 63576, 63579, 63580, 63584, 63589, 63593, 63594};
-	static final int START = 63570;
-	// Everything from the first gap to here, plus the chest, sits inside the prison. The other outlined jumps are out on The Graveyard.
-	private static final int LAST_COURSE_ID = 63597;
-	static final String VERSION = "1.4.1";
+	private static final int[] FAST_GAPS = {63571, 63572, 63930, 63931, 63933, 63934, 63584, 63936, 63593, 63594};
+	// The prison itself. Jagex hands old object ids to new scenery, so an id only counts in here.
+	private static final int WEST = 2670;
+	private static final int EAST = 2770;
+	private static final int SOUTH = 10480;
+	private static final int NORTH = 10570;
+	static final String VERSION = "1.5.0";
 	private static final String VERSION_KEY = "lastSeenVersion";
 	// The first version to record what you last ran. Before it, an update and a new install look the same.
 	private static final String FIRST_RECORDED = "1.4.1";
-	private static final String UPDATE_NOTE = ": route colours are back to how they were before 1.4.0, charged jumps show where to stop on the charge bar, lap timer fixes, and the settings are tidied into sections.";
+	private static final String UPDATE_NOTE = ": the debris and shipwrecks are outlined again after the game update, Christmas event crates no longer are, and there is a new Outline style setting under Style with hull and labels only.";
 	private static final int OFF_COURSE_TICKS = 5;
 	// Played while a jump is being charged. The charge shows on your own health bar, one fifth a click.
 	private static final int CHARGE_ANIM = 15256;
@@ -94,19 +101,14 @@ public class RaeunPlugin extends Plugin
 	private static final int[][] CHARGED_GAPS = {{63585, 63588}, {63590, 63592}};
 	private static final int FIRST_CHARGED_GAP = 63585;
 	private static final int[] CHARGED_CLICKS = {2, 4, 3, 2, 0, 2, 4, 2};
-	private static final int STEPPING_STONE = 63595;
+	// Three pieces of debris a row, each with its own id. Each one turns into a safe or a fake piece.
+	private static final int FIRST_DEBRIS = 63486;
+	private static final int LAST_DEBRIS = 63569;
+	private static final int SAFE_DEBRIS = 63484;
 	private static final int CHEST = 63481;
-	static final int FINAL_JUMP = 63583;
-	// The line of stones after the second gap. Clicking the first one carries you across the whole line.
-	static final int LINE_STONE = 63596;
 	private static final int LINE_FIRST_X = 2733;
 	private static final int LINE_FIRST_Y = 10512;
 	static final int CHEST_THIEVING = 65;
-
-	private static final int[][] STONE_GRIDS = {
-		{2683, 16930, 10544, 17, -1, 1},
-		{2754, 16919, 10518, 11, 1, 0},
-	};
 
 	private static final int SUNKEN_TREASURE = 35033;
 	// Lockpick, hair clip, strange old lockpick and its fully charged form.
@@ -129,12 +131,7 @@ public class RaeunPlugin extends Plugin
 	static final class Tracked
 	{
 		final Kind kind;
-		int rowVarbit;
-		int column;
-		boolean solidWhenPicked;
-		boolean solid = true;
 		boolean lineFirst;
-		boolean course;
 
 		Tracked(Kind kind)
 		{
@@ -166,9 +163,7 @@ public class RaeunPlugin extends Plugin
 	private final Hooks.RenderableDrawListener drawListener = this::shouldDraw;
 
 	final Map<TileObject, Tracked> objects = new IdentityHashMap<>();
-	private final Map<Integer, Kind> kinds = new HashMap<>();
-	private boolean stonesInScene;
-	private int courseObjects;
+	private final Map<Integer, Kind> kinds = courseKinds();
 	private int offCourseTicks;
 	private boolean pendingStart;
 	private boolean lapFromStart;
@@ -205,21 +200,12 @@ public class RaeunPlugin extends Plugin
 	private int gameBestCs;
 	private boolean gameNewBest;
 
-	@Provides
-	RaeunConfig provideConfig(ConfigManager manager)
+	static Map<Integer, Kind> courseKinds()
 	{
-		return manager.getConfig(RaeunConfig.class);
-	}
-
-	@Override
-	protected void startUp()
-	{
-		for (int[] r : OBSTACLES)
+		Map<Integer, Kind> kinds = new HashMap<>();
+		for (int id : SHARED)
 		{
-			for (int id = r[0]; id <= r[1]; id++)
-			{
-				kinds.put(id, Kind.OBSTACLE);
-			}
+			kinds.put(id, Kind.OBSTACLE);
 		}
 		for (int id : SLOW_GAPS)
 		{
@@ -236,9 +222,23 @@ public class RaeunPlugin extends Plugin
 				kinds.put(id, Kind.CHARGED);
 			}
 		}
-		kinds.put(STEPPING_STONE, Kind.STONE);
+		for (int id = FIRST_DEBRIS; id <= LAST_DEBRIS; id++)
+		{
+			kinds.put(id, Kind.STONE);
+		}
 		kinds.put(CHEST, Kind.CHEST);
+		return kinds;
+	}
 
+	@Provides
+	RaeunConfig provideConfig(ConfigManager manager)
+	{
+		return manager.getConfig(RaeunConfig.class);
+	}
+
+	@Override
+	protected void startUp()
+	{
 		migrateSlowRouteSwitch();
 		migrateMergedSwitches();
 		loadBest();
@@ -268,8 +268,7 @@ public class RaeunPlugin extends Plugin
 		overlayManager.remove(panelOverlay);
 		overlayManager.remove(chargeOverlay);
 		hooks.unregisterRenderableDrawListener(drawListener);
-		clearObjects();
-		kinds.clear();
+		objects.clear();
 	}
 
 	void resetSession()
@@ -284,31 +283,15 @@ public class RaeunPlugin extends Plugin
 		lastLapWasBest = false;
 	}
 
-	// Inside the prison itself, not just near the outlined jumps elsewhere on The Graveyard.
+	// Everything tracked sits inside the prison.
 	boolean onCourse()
 	{
-		return courseObjects > 0;
+		return !objects.isEmpty();
 	}
 
-	static boolean courseId(int id)
+	static boolean inPrison(int x, int y)
 	{
-		return id == CHEST || (id >= START && id <= LAST_COURSE_ID);
-	}
-
-	private void clearObjects()
-	{
-		objects.clear();
-		courseObjects = 0;
-		stonesInScene = false;
-	}
-
-	private void untrack(TileObject o)
-	{
-		Tracked t = objects.remove(o);
-		if (t != null && t.course)
-		{
-			courseObjects--;
-		}
+		return x >= WEST && x <= EAST && y >= SOUTH && y <= NORTH;
 	}
 
 	private void cancelLap()
@@ -394,13 +377,21 @@ public class RaeunPlugin extends Plugin
 		return config.warnNoLockpick() && lockpicks == 0 && client.getRealSkillLevel(Skill.THIEVING) >= CHEST_THIEVING;
 	}
 
-	boolean chestOpenable(TileObject o)
+	// What an object looks like right now, or null when it is not there at the moment.
+	ObjectComposition current(TileObject o)
 	{
 		ObjectComposition comp = client.getObjectDefinition(o.getId());
-		if (comp != null && comp.getImpostorIds() != null)
-		{
-			comp = comp.getImpostor();
-		}
+		return comp != null && comp.getImpostorIds() != null ? comp.getImpostor() : comp;
+	}
+
+	static boolean safeDebris(ObjectComposition now)
+	{
+		return now.getId() == SAFE_DEBRIS;
+	}
+
+	boolean chestOpenable(TileObject o)
+	{
+		ObjectComposition comp = current(o);
 		if (comp == null || comp.getActions() == null)
 		{
 			return false;
@@ -417,7 +408,7 @@ public class RaeunPlugin extends Plugin
 
 	private void scanScene()
 	{
-		clearObjects();
+		objects.clear();
 		WorldView wv = client.getTopLevelWorldView();
 		Scene scene = wv == null ? null : wv.getScene();
 		if (scene == null)
@@ -461,56 +452,14 @@ public class RaeunPlugin extends Plugin
 		{
 			return;
 		}
-		Tracked t = new Tracked(kind);
-		if (kind == Kind.STONE)
-		{
-			placeOnGrid(o, t);
-			stonesInScene = true;
-		}
-		if (o.getId() == LINE_STONE)
-		{
-			WorldPoint p = WorldPoint.fromLocalInstance(client, o.getLocalLocation());
-			t.lineFirst = p != null && p.getX() == LINE_FIRST_X && p.getY() == LINE_FIRST_Y;
-		}
-		t.course = courseId(o.getId());
-		Tracked old = objects.put(o, t);
-		if (t.course && (old == null || !old.course))
-		{
-			courseObjects++;
-		}
-	}
-
-	private void placeOnGrid(TileObject stone, Tracked t)
-	{
-		WorldPoint p = WorldPoint.fromLocalInstance(client, stone.getLocalLocation());
-		if (p == null)
+		WorldPoint p = WorldPoint.fromLocalInstance(client, o.getLocalLocation());
+		if (p == null || !inPrison(p.getX(), p.getY()))
 		{
 			return;
 		}
-		for (int[] g : STONE_GRIDS)
-		{
-			int dy = p.getY() - g[2];
-			int row = dy / 2 * g[4];
-			if (p.getX() >= g[0] && p.getX() < g[0] + 3 && dy % 2 == 0 && row >= 0 && row < g[3])
-			{
-				t.rowVarbit = g[1] + row;
-				t.column = p.getX() - g[0];
-				t.solidWhenPicked = g[5] == 1;
-				return;
-			}
-		}
-	}
-
-	private void refreshStones()
-	{
-		for (Tracked t : objects.values())
-		{
-			if (t.rowVarbit > 0)
-			{
-				boolean picked = client.getVarbitValue(t.rowVarbit) == t.column;
-				t.solid = picked == t.solidWhenPicked;
-			}
-		}
+		Tracked t = new Tracked(kind);
+		t.lineFirst = o.getId() == LINE_STONE && p.getX() == LINE_FIRST_X && p.getY() == LINE_FIRST_Y;
+		objects.put(o, t);
 	}
 
 	@Subscribe
@@ -522,7 +471,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onGameObjectDespawned(GameObjectDespawned e)
 	{
-		untrack(e.getGameObject());
+		objects.remove(e.getGameObject());
 	}
 
 	@Subscribe
@@ -534,7 +483,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onGroundObjectDespawned(GroundObjectDespawned e)
 	{
-		untrack(e.getGroundObject());
+		objects.remove(e.getGroundObject());
 	}
 
 	@Subscribe
@@ -546,7 +495,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onDecorativeObjectDespawned(DecorativeObjectDespawned e)
 	{
-		untrack(e.getDecorativeObject());
+		objects.remove(e.getDecorativeObject());
 	}
 
 	@Subscribe
@@ -558,7 +507,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onWallObjectDespawned(WallObjectDespawned e)
 	{
-		untrack(e.getWallObject());
+		objects.remove(e.getWallObject());
 	}
 
 	@Subscribe
@@ -567,7 +516,7 @@ public class RaeunPlugin extends Plugin
 		GameState state = e.getGameState();
 		if (state == GameState.LOADING || state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
 		{
-			clearObjects();
+			objects.clear();
 		}
 		if (state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
 		{
@@ -681,7 +630,7 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded e)
 	{
-		if (e.getIdentifier() == FINAL_JUMP && "Jump".equals(e.getOption()) && hideFinalJump())
+		if (e.getIdentifier() == FINAL_JUMP && e.getOption().startsWith("Jump") && hideFinalJump())
 		{
 			// Still in the right-click menu, just no longer what a left click does.
 			e.getMenuEntry().setDeprioritized(true);
@@ -872,10 +821,6 @@ public class RaeunPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick e)
 	{
-		if (stonesInScene)
-		{
-			refreshStones();
-		}
 		if (updateCheckDue)
 		{
 			updateCheckDue = false;

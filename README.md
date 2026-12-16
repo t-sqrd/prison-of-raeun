@@ -28,4 +28,4 @@ Shift + right-click the box to reset the session or your best lap.
 
 ## Settings
 
-Colours, outline width, labels, the charge bar and every line of the info box can be changed or switched off in the plugin settings.
+Colours, outline style (clickbox, hull or labels only), outline width, labels, the charge bar and every line of the info box can be changed or switched off in the plugin settings.

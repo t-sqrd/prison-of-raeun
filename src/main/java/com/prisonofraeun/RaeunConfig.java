@@ -65,6 +65,24 @@ public interface RaeunConfig extends Config
 		}
 	}
 
+	enum OutlineStyle
+	{
+		CLICKBOX("Clickbox"), HULL("Hull"), LABELS("Labels only");
+
+		private final String name;
+
+		OutlineStyle(String name)
+		{
+			this.name = name;
+		}
+
+		@Override
+		public String toString()
+		{
+			return name;
+		}
+	}
+
 	enum Highlight
 	{
 		ALL("All"), FAST("Fast route"), SLOW("Slow route"), NONE("Off");
@@ -119,28 +137,34 @@ public interface RaeunConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "outlineStyle", name = "Outline style", description = "Clickbox: the area you can click. Hull: follows the shape of the object. Labels only: no outlines on obstacles, just the click counts and labels. The chest keeps its outline", section = style, position = 0)
+	default OutlineStyle outlineStyle()
+	{
+		return OutlineStyle.CLICKBOX;
+	}
+
 	@Range(min = 1, max = 6)
-	@ConfigItem(keyName = "outlineWidth", name = "Outline width", description = "How thick the outlines are", section = style, position = 0)
+	@ConfigItem(keyName = "outlineWidth", name = "Outline width", description = "How thick the outlines are", section = style, position = 1)
 	default int outlineWidth()
 	{
 		return 2;
 	}
 
 	@Range(max = 255)
-	@ConfigItem(keyName = "fillOpacity", name = "Fill opacity", description = "How solid the colour inside each outline is. 0 for outlines only, 255 for solid", section = style, position = 1)
+	@ConfigItem(keyName = "fillOpacity", name = "Fill opacity", description = "How solid the colour inside each outline is. 0 for outlines only, 255 for solid", section = style, position = 2)
 	default int fillOpacity()
 	{
 		return 35;
 	}
 
-	@ConfigItem(keyName = "labelSize", name = "Label size", description = "Text size for the click counts and labels", section = style, position = 2)
+	@ConfigItem(keyName = "labelSize", name = "Label size", description = "Text size for the click counts and labels", section = style, position = 3)
 	default LabelSize labelSize()
 	{
 		return LabelSize.BOLD;
 	}
 
 	@Range(min = 5, max = 60)
-	@ConfigItem(keyName = "highlightDistance", name = "Highlight distance", description = "How many tiles away obstacles are outlined", section = style, position = 3)
+	@ConfigItem(keyName = "highlightDistance", name = "Highlight distance", description = "How many tiles away obstacles are outlined", section = style, position = 4)
 	default int highlightDistance()
 	{
 		return 30;
@@ -148,7 +172,7 @@ public interface RaeunConfig extends Config
 
 	@Range(min = -100, max = 300)
 	@Units(Units.PIXELS)
-	@ConfigItem(keyName = "ownBarOffset", name = "Own bar height", description = "How far above your head the charge bar sits when it is set to Own bar. Raise it to clear your name or overhead text", section = style, position = 4)
+	@ConfigItem(keyName = "ownBarOffset", name = "Own bar height", description = "How far above your head the charge bar sits when it is set to Own bar. Raise it to clear your name or overhead text", section = style, position = 5)
 	default int ownBarOffset()
 	{
 		return 40;
@@ -156,7 +180,7 @@ public interface RaeunConfig extends Config
 
 	@Range(min = 50, max = 400)
 	@Units(Units.PERCENT)
-	@ConfigItem(keyName = "ownBarSize", name = "Own bar size", description = "How big the charge bar is when it is set to Own bar", section = style, position = 5)
+	@ConfigItem(keyName = "ownBarSize", name = "Own bar size", description = "How big the charge bar is when it is set to Own bar", section = style, position = 6)
 	default int ownBarSize()
 	{
 		return 100;

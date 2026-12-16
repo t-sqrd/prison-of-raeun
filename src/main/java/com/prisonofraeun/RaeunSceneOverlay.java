@@ -10,10 +10,15 @@ import java.awt.Shape;
 import java.util.Map;
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.DecorativeObject;
+import net.runelite.api.GameObject;
+import net.runelite.api.GroundObject;
+import net.runelite.api.ObjectComposition;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.TileObject;
+import net.runelite.api.WallObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
@@ -66,6 +71,7 @@ class RaeunSceneOverlay extends Overlay
 		final int CHEST_FILL = Math.min(255, FILL * 2);
 		int reach = Math.max(1, config.highlightDistance());
 		RaeunConfig.Highlight mode = config.highlight();
+		RaeunConfig.OutlineStyle style = config.outlineStyle();
 		// While the final jump is held back for the chest, an outline on it would only mislead.
 		boolean jumpHeldBack = plugin.hideFinalJump();
 		boolean noLockpick = plugin.lapStartTick < 0 && plugin.lockpickMissing();
@@ -101,6 +107,13 @@ class RaeunSceneOverlay extends Overlay
 				continue;
 			}
 
+			ObjectComposition now = plugin.current(o);
+			if (now == null)
+			{
+				// A shipwreck you are already past.
+				continue;
+			}
+
 			Color color;
 			String label = null;
 			Color labelColor = null;
@@ -131,7 +144,7 @@ class RaeunSceneOverlay extends Overlay
 					label = need > 0 ? String.valueOf(need) : null;
 					break;
 				case STONE:
-					if (!t.solid)
+					if (!RaeunPlugin.safeDebris(now))
 					{
 						if (!config.showFakeStones())
 						{
@@ -165,7 +178,16 @@ class RaeunSceneOverlay extends Overlay
 					break;
 			}
 
-			Shape box = o.getClickbox();
+			boolean drawn = chest || style != RaeunConfig.OutlineStyle.LABELS;
+			if (!drawn && label == null)
+			{
+				continue;
+			}
+			Shape box = style == RaeunConfig.OutlineStyle.HULL ? hull(o) : null;
+			if (box == null)
+			{
+				box = o.getClickbox();
+			}
 			if (box == null)
 			{
 				box = o.getCanvasTilePoly();
@@ -174,16 +196,19 @@ class RaeunSceneOverlay extends Overlay
 			{
 				continue;
 			}
-			boolean hover = !faint && mouse != null && box.contains(mouse.getX(), mouse.getY());
-			if (!faint)
+			if (drawn)
 			{
-				int alpha = chest || hover ? CHEST_FILL : FILL;
-				g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha));
-				g.fill(box);
+				boolean hover = !faint && mouse != null && box.contains(mouse.getX(), mouse.getY());
+				if (!faint)
+				{
+					int alpha = chest || hover ? CHEST_FILL : FILL;
+					g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha));
+					g.fill(box);
+				}
+				g.setColor(color);
+				g.setStroke(hover && stroke != HEAVY ? THICK : stroke);
+				g.draw(box);
 			}
-			g.setColor(color);
-			g.setStroke(hover && stroke != HEAVY ? THICK : stroke);
-			g.draw(box);
 
 			boolean labelWanted = config.showLabels();
 			// The lockpick warning has its own switch, so it shows even with labels off.
@@ -207,5 +232,22 @@ class RaeunSceneOverlay extends Overlay
 			}
 		}
 		return null;
+	}
+
+	private static Shape hull(TileObject o)
+	{
+		if (o instanceof GameObject)
+		{
+			return ((GameObject) o).getConvexHull();
+		}
+		if (o instanceof GroundObject)
+		{
+			return ((GroundObject) o).getConvexHull();
+		}
+		if (o instanceof DecorativeObject)
+		{
+			return ((DecorativeObject) o).getConvexHull();
+		}
+		return o instanceof WallObject ? ((WallObject) o).getConvexHull() : null;
 	}
 }

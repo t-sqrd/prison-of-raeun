@@ -2,21 +2,23 @@ package com.prisonofraeun;
 
 import com.prisonofraeun.RaeunConfig.Highlight;
 import com.prisonofraeun.RaeunPlugin.Kind;
+import java.util.Map;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class HighlightTest
 {
-	private static final int SHARED_GAP = 63574;
-	private static final int FAST_GAP = 63575;
+	private static final int SHARED_GAP = 63928;
+	private static final int FAST_GAP = 63930;
 	private static final int NEEDED_SLOW_GAP = 63573;
 	private static final int SLOW_GAP = 63577;
 	private static final int BOARDS = 63584;
 	private static final int CHARGED = 63586;
-	private static final int PILLAR_SHORTCUT = 63589;
+	private static final int PILLAR_SHORTCUT = 63936;
 	private static final int MAST = 63616;
-	private static final int STONE = 63595;
+	private static final int STONE = 63486;
 	private static final int LINE_STONE = 63596;
 	private static final int LINE_END = 63572;
 
@@ -65,5 +67,43 @@ public class HighlightTest
 	public void anUnknownSavedChoiceFallsBackToAll()
 	{
 		assertTrue(RaeunPlugin.outlined(null, Kind.SLOW, SLOW_GAP, false));
+	}
+
+	@Test
+	public void tracksEveryPieceOfDebrisAndTheShipwrecks()
+	{
+		Map<Integer, Kind> kinds = RaeunPlugin.courseKinds();
+		for (int id = 63486; id <= 63569; id++)
+		{
+			assertEquals(Kind.STONE, kinds.get(id));
+		}
+		assertEquals(Kind.OBSTACLE, kinds.get(63928));
+		assertEquals(Kind.FAST, kinds.get(63930));
+		assertEquals(Kind.FAST, kinds.get(63931));
+		assertEquals(Kind.OBSTACLE, kinds.get(63932));
+		assertEquals(Kind.FAST, kinds.get(63933));
+		assertEquals(Kind.FAST, kinds.get(63934));
+		assertEquals(Kind.FAST, kinds.get(63936));
+	}
+
+	@Test
+	public void ignoresIdsNowUsedByTheChristmasEvent()
+	{
+		Map<Integer, Kind> kinds = RaeunPlugin.courseKinds();
+		for (int id : new int[]{63574, 63575, 63576, 63578, 63579, 63580, 63589, 63595})
+		{
+			assertFalse(kinds.containsKey(id));
+		}
+	}
+
+	@Test
+	public void onlyThePrisonCounts()
+	{
+		assertTrue(RaeunPlugin.inPrison(2722, 10489));
+		assertTrue(RaeunPlugin.inPrison(2746, 10561));
+		assertTrue(RaeunPlugin.inPrison(2680, 10545));
+		assertTrue(RaeunPlugin.inPrison(2760, 10514));
+		// Varrock
+		assertFalse(RaeunPlugin.inPrison(3210, 3438));
 	}
 }
