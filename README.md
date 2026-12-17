@@ -4,6 +4,13 @@ A RuneLite plugin for the Prison of Raeun agility course on The Graveyard (65 Ag
 
 ## Outlines
 
+| | |
+| --- | --- |
+| ![Start outlined in amber](images/start.png) | ![Charged jumps in cyan with their click counts](images/charged.png) |
+| ![Real stepping stones in green](images/stones.png) | ![Reward chest in pink](images/chest.png) |
+
+Drawn from the game's map and models with the default colours.
+
 | Colour | What it marks |
 | --- | --- |
 | Amber | Obstacles every lap uses. The first is labelled Start |
